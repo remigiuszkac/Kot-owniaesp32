@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kotlownia - Sterowanie klapa</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 1.4em;
+            margin-bottom: 8px;
+            color: #e94560;
+        }
+
+        .status-bar {
+            font-size: 0.85em;
+            color: #888;
+            margin-bottom: 20px;
+        }
+
+        .status-bar .dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+            background: #555;
+        }
+
+        .status-bar .dot.connected { background: #4ecca3; }
+        .status-bar .dot.disconnected { background: #e94560; }
+
+        .card {
+            background: #16213e;
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            max-width: 400px;
+            margin-bottom: 16px;
+        }
+
+        /* Wizualizacja klapy */
+        .flap-visual {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .flap-container {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 12px;
+        }
+
+        .flap-pipe {
+            width: 120px;
+            height: 120px;
+            border: 4px solid #4ecca3;
+            border-radius: 50%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .flap-blade {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100px;
+            height: 4px;
+            background: #e94560;
+            transform-origin: center;
+            transform: translate(-50%, -50%) rotate(0deg);
+            transition: transform 0.3s ease;
+            border-radius: 2px;
+        }
+
+        .percent-display {
+            font-size: 2.8em;
+            font-weight: bold;
+            color: #4ecca3;
+        }
+
+        .percent-display span {
+            font-size: 0.5em;
+            color: #888;
+        }
+
+        .label {
+            font-size: 0.85em;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .moving-indicator {
+            color: #e94560;
+            font-size: 0.85em;
+            margin-top: 4px;
+            visibility: hidden;
+        }
+
+        .moving-indicator.active {
+            visibility: visible;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* Slider */
+        .slider-section {
+            margin: 20px 0;
+        }
+
+        .slider-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75em;
+            color: #888;
+            margin-bottom: 8px;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: linear-gradient(to right, #e94560 0%, #4ecca3 100%);
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Przyciski */
+        .buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .btn {
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+            color: #fff;
+        }
+
+        .btn:active { transform: scale(0.96); }
+
+        .btn-open {
+            background: #4ecca3;
+            color: #1a1a2e;
+        }
+
+        .btn-close {
+            background: #e94560;
+        }
+
+        .btn-stop {
+            background: #f5a623;
+            color: #1a1a2e;
+            grid-column: span 2;
+        }
+
+        .btn-calibrate {
+            background: transparent;
+            border: 1px solid #555;
+            color: #888;
+            font-size: 0.85em;
+            padding: 10px;
+            grid-column: span 2;
+        }
+
+        /* Endstopy */
+        .endstops {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 16px;
+            font-size: 0.8em;
+            color: #888;
+        }
+
+        .endstop-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .endstop-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #333;
+        }
+
+        .endstop-dot.active {
+            background: #4ecca3;
+            box-shadow: 0 0 6px #4ecca3;
+        }
+    </style>
+</head>
+<body>
+    <h1>Kotlownia - Klapa</h1>
+    <div class="status-bar">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Laczenie...</span>
+    </div>
+
+    <div class="card">
+        <div class="flap-visual">
+            <div class="flap-container">
+                <div class="flap-pipe">
+                    <div class="flap-blade" id="flapBlade"></div>
+                </div>
+            </div>
+            <div class="percent-display" id="percentDisplay">0<span>%</span></div>
+            <div class="label" id="stateLabel">Zamknieta</div>
+            <div class="moving-indicator" id="movingInd">Silnik pracuje...</div>
+        </div>
+
+        <div class="slider-section">
+            <div class="slider-labels">
+                <span>Zamknieta</span>
+                <span>Otwarta</span>
+            </div>
+            <input type="range" id="posSlider" min="0" max="100" value="0">
+        </div>
+
+        <div class="buttons">
+            <button class="btn btn-open" onclick="send('open')">Otworz</button>
+            <button class="btn btn-close" onclick="send('close')">Zamknij</button>
+            <button class="btn btn-stop" onclick="send('stop')">STOP</button>
+            <button class="btn btn-calibrate" onclick="calibrate()">Kalibruj (reset 0%)</button>
+        </div>
+
+        <div class="endstops">
+            <div class="endstop-indicator">
+                <div class="endstop-dot" id="endClosed"></div>
+                Krancowka ZAMK
+            </div>
+            <div class="endstop-indicator">
+                <div class="endstop-dot" id="endOpen"></div>
+                Krancowka OTW
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        let sliderTimeout;
+
+        function connect() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(proto + '//' + location.host + '/ws');
+
+            ws.onopen = () => {
+                document.getElementById('connDot').className = 'dot connected';
+                document.getElementById('connText').textContent = 'Polaczono';
+            };
+
+            ws.onclose = () => {
+                document.getElementById('connDot').className = 'dot disconnected';
+                document.getElementById('connText').textContent = 'Rozlaczono - ponawiam...';
+                setTimeout(connect, 2000);
+            };
+
+            ws.onerror = () => ws.close();
+
+            ws.onmessage = (evt) => {
+                try {
+                    const d = JSON.parse(evt.data);
+                    updateUI(d);
+                } catch(e) {}
+            };
+        }
+
+        function updateUI(d) {
+            const pos = d.position;
+            const moving = d.moving;
+
+            document.getElementById('percentDisplay').innerHTML =
+                pos + '<span>%</span>';
+
+            // Obrot klapy: 0% = 0deg (zamknieta/poziomo), 100% = 90deg (otwarta/pionowo)
+            const angle = (pos / 100) * 90;
+            document.getElementById('flapBlade').style.transform =
+                'translate(-50%, -50%) rotate(' + angle + 'deg)';
+
+            // Slider - aktualizuj tylko jesli uzytkownik nie przesuwa
+            if (!document.getElementById('posSlider').matches(':active')) {
+                document.getElementById('posSlider').value = pos;
+            }
+
+            // Label
+            let label = 'Zamknieta';
+            if (pos >= 100) label = 'Pelne otwarcie';
+            else if (pos > 0) label = 'Uchylona';
+            document.getElementById('stateLabel').textContent = label;
+
+            // Moving indicator
+            document.getElementById('movingInd').className =
+                'moving-indicator' + (moving ? ' active' : '');
+
+            // Endstopy
+            if (d.endstop_closed !== undefined) {
+                document.getElementById('endClosed').className =
+                    'endstop-dot' + (d.endstop_closed ? ' active' : '');
+            }
+            if (d.endstop_open !== undefined) {
+                document.getElementById('endOpen').className =
+                    'endstop-dot' + (d.endstop_open ? ' active' : '');
+            }
+        }
+
+        function send(action, value) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                const msg = { action: action };
+                if (value !== undefined) msg.value = value;
+                ws.send(JSON.stringify(msg));
+            }
+        }
+
+        function calibrate() {
+            if (confirm('Czy klapa jest teraz w pozycji ZAMKNIETEJ?\nTo zresetuje pozycje do 0%.')) {
+                send('calibrate');
+            }
+        }
+
+        // Slider - wyslij po zakonczeniu przesuwania
+        document.getElementById('posSlider').addEventListener('input', function() {
+            clearTimeout(sliderTimeout);
+            sliderTimeout = setTimeout(() => {
+                send('set', parseInt(this.value));
+            }, 150);
+        });
+
+        connect();
+    </script>
+</body>
+</html>
